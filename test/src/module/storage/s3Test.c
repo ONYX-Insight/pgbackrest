@@ -82,6 +82,7 @@ typedef struct TestRequestParam
     const char *ttl;
     const char *token;
     const char *tag;
+    const char *storageClass;
     bool requesterPays;
 } TestRequestParam;
 
@@ -146,6 +147,9 @@ testRequest(IoWrite *write, Storage *s3, const char *verb, const char *path, Tes
 
         if (param.tag != NULL)
             strCatZ(request, ";x-amz-tagging");
+
+        if (param.storageClass != NULL)
+            strCatZ(request, ";x-amz-storage-class");
 
         strCatZ(request, ",Signature=????????????????????????????????????????????????????????????????\r\n");
     }
@@ -219,6 +223,10 @@ testRequest(IoWrite *write, Storage *s3, const char *verb, const char *path, Tes
     // Add tags
     if (param.tag != NULL)
         strCatFmt(request, "x-amz-tagging:%s\r\n", param.tag);
+
+    // Add storage class
+    if (param.storageClass != NULL)
+        strCatFmt(request, "x-amz-storage-class:%s\r\n", param.storageClass);
 
     // Add metadata token
     if (param.token != NULL)
@@ -1855,6 +1863,25 @@ testRun(void)
 
                 ioWriteClose(storageWriteIo(write));
                 ioBufferSizeSet(ioBufferSizeDefault);
+
+                // -------------------------------------------------------------------------------------------------------------
+                TEST_TITLE("write file with storage class");
+
+                hrnServerScriptClose(service);
+
+                argList = strLstDup(commonArgList);
+                hrnCfgArgRawFmt(argList, cfgOptRepoStorageHost, "http://%s:%u", strZ(host), testPort);
+                hrnCfgArgRawZ(argList, cfgOptRepoStorageClass, "ONEZONE_IA");
+                HRN_CFG_LOAD(cfgCmdArchivePush, argList);
+
+                s3 = storageRepoGet(0, true);
+                hrnServerScriptAccept(service);
+
+                testRequestP(service, s3, HTTP_VERB_PUT, "/file-storage-class.txt", .content = "ABCD", .storageClass = "ONEZONE_IA");
+                testResponseP(service);
+
+                TEST_ASSIGN(write, storageNewWriteP(s3, STRDEF("file-storage-class.txt")), "new write");
+                TEST_RESULT_VOID(storagePutP(write, BUFSTRDEF("ABCD")), "write with storage class");
 
                 hrnServerScriptEnd(service);
             }
